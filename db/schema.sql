@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
 
 -- ── SEED: Default admin (password: admin123) ─────────────────
 INSERT IGNORE INTO admin_users (username, password)
-VALUES ('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
+VALUES ('admin', '$2y$10$FgCCwqgnK4yZpV4iA81eK.CivfC2w.g.VN1io4NcXzSnJNKDlC9.6');
 
 -- ── SEED: Menu Items ─────────────────────────────────────────
 INSERT IGNORE INTO menu_items (id, name, description, price, category, emoji) VALUES

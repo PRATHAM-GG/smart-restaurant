@@ -1,21 +1,33 @@
 <?php
 session_start();
 if (isset($_SESSION['admin'])) { header("Location: dashboard.php"); exit(); }
+require_once '../db/config.php';
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-  $user = $_POST['username'] ?? '';
+  $user = trim($_POST['username'] ?? '');
   $pass = $_POST['password'] ?? '';
-  // Simple check — password is 'admin123' (hashed in DB, here we check plain for demo)
-  if ($user === 'admin' && $pass === 'admin123') {
-    $_SESSION['admin'] = true;
-    header("Location: dashboard.php"); exit();
-  } else { $error = 'Invalid username or password.'; }
+  try {
+    $db = getDB();
+    $stmt = $db->prepare("SELECT id, username, password FROM admin_users WHERE username = ? LIMIT 1");
+    $stmt->execute([$user]);
+    $admin = $stmt->fetch();
+    if ($admin && password_verify($pass, $admin['password'])) {
+      session_regenerate_id(true);
+      $_SESSION['admin'] = true;
+      $_SESSION['admin_id'] = (int)$admin['id'];
+      $_SESSION['admin_username'] = $admin['username'];
+      header("Location: dashboard.php"); exit();
+    } else { $error = 'Invalid username or password.'; }
+  } catch (Exception $e) {
+    $error = 'Login is temporarily unavailable. Please try again.';
+  }
 }
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0A1230">
   <title>Admin Login — Smart Restaurant</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -23,17 +35,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div class="login-wrap">
   <div class="login-card">
     <div class="login-header">
-      <div class="login-icon">🔐</div>
+      <div class="login-icon" aria-hidden="true">✦</div>
+      <p class="login-eyebrow">Kitchen Access</p>
       <h1>Admin Panel</h1>
       <p>Smart Restaurant Management System</p>
     </div>
-    <?php if($error): ?><div class="error-msg">⚠ <?php echo $error; ?></div><?php endif; ?>
+    <?php if($error): ?><div class="error-msg" role="alert">⚠ <?php echo htmlspecialchars($error); ?></div><?php endif; ?>
     <form method="POST">
-      <div class="field"><label>Username</label><input type="text" name="username" placeholder="admin" required autofocus></div>
-      <div class="field"><label>Password</label><input type="password" name="password" placeholder="••••••••" required></div>
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" placeholder="admin" autocomplete="username" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" placeholder="••••••••" autocomplete="current-password" required>
+      </div>
       <button type="submit" class="login-btn">Login to Dashboard →</button>
     </form>
-    <p style="text-align:center;font-size:11px;color:#3f4a65;margin-top:18px;">Default: admin / admin123</p>
+    <p class="login-hint">Default: admin / admin123</p>
   </div>
 </div>
 </body>

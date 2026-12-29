@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once '../db/config.php';
+require_once '../includes/menu_images.php';
 $table_no = 1;
 if (!isset($_SESSION['cart'])) $_SESSION['cart'] = [];
 
@@ -21,15 +22,26 @@ try {
     $items = $stmt->fetchAll();
 } catch (Exception $e) { $items = []; }
 
-$cart_count = array_sum($_SESSION['cart']);
-
-// Calculate current cart total for JS init
-$cart_total_init = 0;
+// Calculate cart count and total from ALL cart items (not just the filtered/searched view)
+$cart_count = 0;
+$cart_total_init = 0.0;
 if (!empty($_SESSION['cart'])) {
-    foreach ($items as $it) {
-        $q = $_SESSION['cart'][$it['id']] ?? 0;
-        $cart_total_init += $q * $it['price'];
-    }
+    try {
+        $db = getDB();
+        $cart_ids = array_values(array_unique(array_map('intval', array_keys($_SESSION['cart']))));
+        if (!empty($cart_ids)) {
+            $placeholders = implode(',', array_fill(0, count($cart_ids), '?'));
+            $stmt = $db->prepare("SELECT id, price FROM menu_items WHERE id IN ($placeholders) AND is_available=1");
+            $stmt->execute($cart_ids);
+            foreach ($stmt->fetchAll() as $row) {
+                $q = intval($_SESSION['cart'][$row['id']] ?? 0);
+                if ($q > 0) {
+                    $cart_count += $q;
+                    $cart_total_init += $q * floatval($row['price']);
+                }
+            }
+        }
+    } catch (Exception $e) { $cart_count = 0; $cart_total_init = 0.0; }
 }
 ?>
 <!DOCTYPE html>
@@ -37,103 +49,74 @@ if (!empty($_SESSION['cart'])) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0A1230">
   <title>Menu — Smart Restaurant</title>
   <link rel="stylesheet" href="css/style.css">
-  <style>
-    .qty-btn { transition: transform 0.12s ease, background 0.2s ease; }
-    .qty-btn.pop { transform: scale(1.35) !important; }
-    .qty-number { transition: transform 0.15s ease, color 0.15s ease; display:inline-block; }
-    .qty-number.bump { transform: scale(1.4); color: var(--gold); }
-    .qty-btn.loading { opacity: 0.45; pointer-events: none; }
-
-    /* Floating cart button */
-    .cart-float {
-      position: fixed; bottom: 24px; left: 50%;
-      transform: translateX(-50%) translateY(120px);
-      background: linear-gradient(135deg, #2c1a0e, #5c3d20);
-      color: white; padding: 14px 28px; border-radius: 50px;
-      font-size: 15px; font-weight: 600;
-      display: flex; align-items: center; gap: 12px;
-      box-shadow: 0 8px 32px rgba(44,26,14,0.4);
-      transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1), opacity 0.3s ease;
-      opacity: 0; z-index: 200; cursor: pointer;
-      text-decoration: none; white-space: nowrap;
-    }
-    .cart-float.visible { transform: translateX(-50%) translateY(0); opacity: 1; }
-    .cart-float-count {
-      background: var(--gold); color: white;
-      width: 24px; height: 24px; border-radius: 50%;
-      font-size: 12px; font-weight: 700;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .cart-float-total { font-size: 13px; opacity: 0.75; }
-
-    .search-clear {
-      position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
-      background: none; border: none; cursor: pointer; font-size: 16px;
-      color: #a0714f; width: auto; margin: 0; padding: 4px;
-    }
-    .search-clear:hover { background: none; box-shadow: none; transform: translateY(-50%) scale(1.2); }
-  </style>
 </head>
 <body>
 
-<div class="navbar">
-  <div class="navbar-brand">
-    <div class="logo-icon">🍽</div>
-    <h2>Smart Restaurant</h2>
-  </div>
+<header class="navbar">
+  <a href="welcome.php" class="navbar-brand">
+    <div class="logo-icon" aria-hidden="true">✦</div>
+    <div>
+      <h2>Smart Restaurant</h2>
+      <span class="brand-sub">A Tale of Food</span>
+    </div>
+  </a>
   <div class="navbar-right">
-    <span class="table-badge">Table <?php echo $table_no; ?></span>
-    <a href="cart.php" class="cart-nav-btn">
-      🛒
+    <a href="order_status.php" class="nav-link hide-mobile">Order Status</a>
+    <span class="table-badge">Table <?php echo (int)$table_no; ?></span>
+    <a href="cart.php" class="cart-nav-btn" aria-label="View cart">
+      <svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
       <span class="cart-count" id="navbar-count" style="<?php echo $cart_count > 0 ? '' : 'display:none;'; ?>">
         <?php echo $cart_count; ?>
       </span>
     </a>
   </div>
-</div>
+</header>
 
-<div class="main-container">
+<main class="main-container">
 
-  <div class="section-header">
-    <h3>Our Menu</h3>
+  <div class="section-header center">
+    <p class="eyebrow center">The Menu</p>
+    <h1 style="font-size:clamp(2rem,5vw,3rem);margin-bottom:8px;">Explore the menu, <em>course by course.</em></h1>
     <p>Tap + to add • Cart updates instantly, no reload!</p>
     <div class="divider-line"></div>
   </div>
 
   <!-- Search -->
   <form method="GET" class="search-wrap" id="searchForm">
-    <span class="search-icon">🔍</span>
+    <span class="search-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    </span>
     <input type="text" name="q" id="searchInput"
            value="<?php echo htmlspecialchars($search); ?>"
-           placeholder="Search pizza, burger, drinks..."
+           placeholder="Search dishes, drinks..."
+           aria-label="Search menu"
            autocomplete="off">
     <?php if ($active_cat !== 'All'): ?>
       <input type="hidden" name="cat" value="<?php echo htmlspecialchars($active_cat); ?>">
     <?php endif; ?>
     <?php if ($search): ?>
-      <button type="button" class="search-clear" onclick="clearSearch()">✕</button>
+      <button type="button" class="search-clear" onclick="clearSearch()" aria-label="Clear search">✕</button>
     <?php endif; ?>
   </form>
 
   <!-- Category Tabs -->
-  <div class="cat-tabs">
+  <nav class="cat-tabs" aria-label="Menu categories">
     <?php foreach ($categories as $cat): ?>
     <a href="index.php?cat=<?php echo urlencode($cat); ?><?php echo $search ? '&q='.urlencode($search) : ''; ?>"
-       style="text-decoration:none;">
-      <button class="cat-tab <?php echo $active_cat === $cat ? 'active' : ''; ?>">
-        <?php echo $cat_emoji[$cat]; ?> <?php echo $cat; ?>
-      </button>
+       class="cat-tab <?php echo $active_cat === $cat ? 'active' : ''; ?>">
+      <span class="cat-emoji" aria-hidden="true"><?php echo $cat_emoji[$cat]; ?></span> <?php echo htmlspecialchars($cat); ?>
     </a>
     <?php endforeach; ?>
-  </div>
+  </nav>
 
   <!-- Menu Items -->
   <?php if (empty($items)): ?>
   <div class="card">
     <div class="empty-state">
-      <div class="empty-icon">🔍</div>
+      <div class="empty-icon" aria-hidden="true">✦</div>
       <h3>No items found</h3>
       <p>Try a different search or category</p>
     </div>
@@ -141,14 +124,19 @@ if (!empty($_SESSION['cart'])) {
 
   <?php else: foreach ($items as $item):
     $qty = $_SESSION['cart'][$item['id']] ?? 0;
+    $img = menu_item_image((int)$item['id']);
   ?>
-  <div class="card <?php echo !$item['is_available'] ? 'unavailable' : ''; ?>"
+  <article class="card menu-item-card <?php echo !$item['is_available'] ? 'unavailable' : ''; ?>"
        id="card-<?php echo $item['id']; ?>">
     <div class="item-row">
 
-      <div class="item-emoji" style="<?php echo !$item['is_available'] ? 'filter:grayscale(1);' : ''; ?>">
-        <?php echo $item['emoji']; ?>
+      <?php if ($img): ?>
+      <div class="item-thumb">
+        <img class="item-photo" src="<?php echo htmlspecialchars($img); ?>" alt="<?php echo htmlspecialchars($item['name']); ?>" loading="lazy" decoding="async" width="88" height="88">
       </div>
+      <?php else: ?>
+      <div class="item-thumb item-emoji" aria-hidden="true"><?php echo htmlspecialchars($item['emoji']); ?></div>
+      <?php endif; ?>
 
       <div class="item-info">
         <h3><?php echo htmlspecialchars($item['name']); ?></h3>
@@ -160,38 +148,40 @@ if (!empty($_SESSION['cart'])) {
       </div>
 
       <?php if ($item['is_available']): ?>
-      <div class="qty-form">
+      <div class="qty-form" role="group" aria-label="Quantity for <?php echo htmlspecialchars($item['name']); ?>">
         <button class="qty-btn"
                 id="btn-remove-<?php echo $item['id']; ?>"
-                onclick="updateCart(<?php echo $item['id']; ?>, 'remove', <?php echo $item['price']; ?>)"
+                onclick="updateCart(<?php echo $item['id']; ?>, 'remove')"
+                aria-label="Remove one <?php echo htmlspecialchars($item['name']); ?>"
                 <?php echo $qty === 0 ? 'disabled' : ''; ?>>−</button>
 
         <span class="qty-number" id="qty-<?php echo $item['id']; ?>"><?php echo $qty; ?></span>
 
         <button class="qty-btn"
                 id="btn-add-<?php echo $item['id']; ?>"
-                onclick="updateCart(<?php echo $item['id']; ?>, 'add', <?php echo $item['price']; ?>)">+</button>
+                onclick="updateCart(<?php echo $item['id']; ?>, 'add')"
+                aria-label="Add one <?php echo htmlspecialchars($item['name']); ?>">+</button>
       </div>
       <?php endif; ?>
 
     </div>
-  </div>
+  </article>
   <?php endforeach; endif; ?>
 
-  <div style="height:90px;"></div>
+  <div class="cart-float-spacer"></div>
 
-</div>
+</main>
 
 <!-- Floating Cart Button -->
 <a href="cart.php" class="cart-float" id="cart-float">
-  <span>🛒 View Cart</span>
+  <span>View Cart</span>
   <span class="cart-float-count" id="float-count"><?php echo $cart_count; ?></span>
   <span class="cart-float-total" id="float-total">
     <?php echo $cart_count > 0 ? '₹'.number_format($cart_total_init, 0) : ''; ?>
   </span>
 </a>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 // ── Initial state from PHP session ───────────────────────────
@@ -200,15 +190,11 @@ const cartQtys   = {
   <?php echo $it['id']; ?>: <?php echo $_SESSION['cart'][$it['id']] ?? 0; ?>,
   <?php endforeach; ?>
 };
-const itemPrices = {
-  <?php foreach ($items as $it): ?>
-  <?php echo $it['id']; ?>: <?php echo $it['price']; ?>,
-  <?php endforeach; ?>
-};
-let cartTotal = <?php echo $cart_total_init; ?>;
+let cartCount = <?php echo (int)$cart_count; ?>;
+let cartTotal = <?php echo json_encode(round($cart_total_init, 2)); ?>;
 
 // ── AJAX cart update ─────────────────────────────────────────
-function updateCart(itemId, action, price) {
+function updateCart(itemId, action) {
   const addBtn    = document.getElementById('btn-add-'    + itemId);
   const removeBtn = document.getElementById('btn-remove-' + itemId);
   const qtyEl     = document.getElementById('qty-'        + itemId);
@@ -224,14 +210,14 @@ function updateCart(itemId, action, price) {
   })
   .then(r => r.json())
   .then(data => {
-    if (!data.success) { showToast('❌ Something went wrong'); return; }
+    if (!data.success) { showToast('❌ ' + (data.error || 'Something went wrong')); return; }
 
     const newQty = data.qty;
 
-    // Update local state
+    // Update local state from server totals (valid even when the menu is filtered)
     cartQtys[itemId] = newQty;
-    if (action === 'add')    cartTotal += price;
-    else if (action === 'remove') cartTotal = Math.max(0, cartTotal - price);
+    cartCount = Number(data.cart_total ?? cartCount);
+    cartTotal = Number(data.cart_amount ?? cartTotal);
 
     // ── Animate qty number
     qtyEl.textContent = newQty;
@@ -264,7 +250,7 @@ function updateCart(itemId, action, price) {
 
 // ── Refresh navbar badge + floating button ───────────────────
 function refreshUI() {
-  const count = Object.values(cartQtys).reduce((a, b) => a + b, 0);
+  const count = cartCount;
 
   // Navbar badge
   const badge = document.getElementById('navbar-count');

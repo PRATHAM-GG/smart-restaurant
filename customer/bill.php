@@ -19,59 +19,59 @@ if ($order_code) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0A1230">
   <title>Bill — Smart Restaurant</title>
   <link rel="stylesheet" href="css/style.css">
-  <style>
-  @media print {
-    .navbar, .no-print { display:none !important; }
-    body { background:white; }
-    .main-container { margin:0; width:100%; max-width:100%; }
-  }
-  </style>
 </head>
-<body>
-<div class="navbar">
-  <div class="navbar-brand"><div class="logo-icon">🍽</div><h2>Smart Restaurant</h2></div>
+<body class="bill-page">
+<header class="navbar no-print">
+  <a href="welcome.php" class="navbar-brand">
+    <div class="logo-icon" aria-hidden="true">✦</div>
+    <div>
+      <h2>Smart Restaurant</h2>
+      <span class="brand-sub">Final Bill</span>
+    </div>
+  </a>
   <div class="navbar-right">
-    <button onclick="window.print()" style="width:auto;padding:8px 16px;font-size:13px;border-radius:20px;background:#c8922a;margin:0;">🖨 Print</button>
+    <button type="button" class="btn btn-gold btn-sm" onclick="window.print()">🖨 Print</button>
   </div>
-</div>
-<div class="main-container">
+</header>
+<main class="main-container narrow">
   <?php if (!$order): ?>
-  <div class="card"><div class="empty-state"><div class="empty-icon">🧾</div><h3>Bill not found</h3></div></div>
+  <div class="card"><div class="empty-state"><div class="empty-icon" aria-hidden="true">✦</div><h3>Bill not found</h3></div></div>
   <?php else: ?>
-  <div class="card">
-    <div style="text-align:center;padding-bottom:16px;border-bottom:2px dashed #e8d5be;margin-bottom:16px;">
-      <div style="font-size:28px;margin-bottom:6px;">🍽</div>
-      <h3 style="font-family:'Playfair Display',serif;font-size:20px;color:#2c1a0e;">Smart Restaurant</h3>
-      <p style="font-size:12px;color:#8c6b50;margin-top:4px;">Order: <?php echo $order['order_code']; ?></p>
-      <p style="font-size:12px;color:#8c6b50;"><?php echo htmlspecialchars($order['cust_name']); ?> &nbsp;•&nbsp; Table <?php echo $order['table_no']; ?></p>
-      <p style="font-size:11px;color:#a0714f;"><?php echo date('d M Y, g:i A', strtotime($order['created_at'])); ?></p>
+  <div class="bill-sheet">
+    <div class="bill-head">
+      <div class="bill-mark" aria-hidden="true">✦</div>
+      <h3>Smart Restaurant</h3>
+      <p>Order: <?php echo htmlspecialchars($order['order_code']); ?></p>
+      <p><?php echo htmlspecialchars($order['cust_name']); ?> &nbsp;•&nbsp; Table <?php echo (int)$order['table_no']; ?></p>
+      <p class="bill-date"><?php echo date('d M Y, g:i A', strtotime($order['created_at'])); ?></p>
     </div>
     <div class="bill-table">
       <?php foreach($items as $it): ?>
       <div class="bill-row">
-        <span class="name"><?php echo htmlspecialchars($it['item_name']); ?> × <?php echo $it['qty']; ?></span>
+        <span class="name"><?php echo htmlspecialchars($it['item_name']); ?> × <?php echo (int)$it['qty']; ?></span>
         <span class="amount">₹<?php echo number_format($it['line'],0); ?></span>
       </div>
       <?php endforeach; ?>
     </div>
-    <div style="border-top:1px solid #e8d5be;margin-top:10px;padding-top:10px;">
-      <div class="bill-row"><span class="name" style="font-weight:400;font-size:13px;">Subtotal</span><span class="amount">₹<?php echo number_format($order['subtotal'],0); ?></span></div>
-      <div class="bill-row"><span class="name" style="font-weight:400;font-size:13px;">GST (5%)</span><span class="amount">₹<?php echo number_format($order['tax'],0); ?></span></div>
+    <div class="bill-subtotals">
+      <div class="bill-row"><span class="name">Subtotal</span><span class="amount">₹<?php echo number_format($order['subtotal'],0); ?></span></div>
+      <div class="bill-row"><span class="name">GST (5%)</span><span class="amount">₹<?php echo number_format($order['tax'],0); ?></span></div>
     </div>
-    <div class="total-row" style="border-top:2px solid #e8d5be;margin-top:4px;">
-      <span>Total Paid</span><span>₹<?php echo number_format($order['total'],0); ?></span>
+    <div class="total-row">
+      <span>Total</span><span>₹<?php echo number_format($order['total'],0); ?></span>
     </div>
-    <div style="text-align:center;margin-top:16px;padding:12px;background:#f0fdf4;border-radius:10px;">
-      <p style="color:#15803d;font-weight:600;font-size:13px;">🎉 Thank you for dining with us!</p>
-      <p style="color:#16a34a;font-size:12px;margin-top:3px;">Payment: <?php echo $order['payment_method']; ?> · <?php echo $order['payment_status']; ?></p>
+    <div class="bill-thanks">
+      <p>🎉 Thank you for dining with us!</p>
+      <p>Payment: <?php echo htmlspecialchars($order['payment_method']); ?> · <?php echo htmlspecialchars($order['payment_status']); ?></p>
     </div>
   </div>
-  <div class="no-print">
-    <a href="reset.php" style="text-decoration:none;"><button class="btn-gold">Start New Order 🍽</button></a>
+  <div class="btn-row no-print">
+    <a href="reset.php" class="btn btn-gold">Start New Order</a>
   </div>
   <?php endif; ?>
-</div>
+</main>
 </body>
 </html>

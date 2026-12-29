@@ -4,15 +4,30 @@ require_once '../db/config.php';
 session_start();
 
 $data = json_decode(file_get_contents('php://input'), true);
+if (!is_array($data)) {
+    echo json_encode(['error' => 'Invalid request']); exit();
+}
 
-$table_no  = intval($data['table_no']  ?? 1);
-$cust_name = trim($data['cust_name']   ?? '');
-$cust_phone= trim($data['cust_phone']  ?? '');
+$table_no  = intval($data['table_no']  ?? 0);
+$cust_name = trim((string)($data['cust_name'] ?? ''));
+$cust_phone= trim((string)($data['cust_phone'] ?? ''));
 $cart      = $data['cart']             ?? [];
-$payment   = $data['payment']          ?? 'COD';
+$payment   = strtoupper(trim((string)($data['payment'] ?? '')));
 
-if (!$cust_name || !$cust_phone || empty($cart)) {
-    echo json_encode(['error' => 'Missing required fields']); exit();
+if ($table_no < 1) {
+    echo json_encode(['error' => 'Invalid table number']); exit();
+}
+if ($cust_name === '' || mb_strlen($cust_name) > 100) {
+    echo json_encode(['error' => 'Please enter a valid name (max 100 characters)']); exit();
+}
+if (!preg_match('/^[0-9]{10}$/', $cust_phone)) {
+    echo json_encode(['error' => 'Please enter a valid 10-digit phone number']); exit();
+}
+if (!in_array($payment, ['COD', 'UPI'], true)) {
+    echo json_encode(['error' => 'Invalid payment method']); exit();
+}
+if (!is_array($cart) || empty($cart)) {
+    echo json_encode(['error' => 'Your cart is empty']); exit();
 }
 
 try {
@@ -23,12 +38,18 @@ try {
     $items_to_insert = [];
 
     foreach ($cart as $item_id => $qty) {
+        $item_id = intval($item_id);
         $qty = intval($qty);
         if ($qty <= 0) continue;
+        if ($qty > 99) {
+            echo json_encode(['error' => 'Invalid item quantity']); exit();
+        }
         $stmt = $db->prepare("SELECT id, name, price FROM menu_items WHERE id=? AND is_available=1");
         $stmt->execute([$item_id]);
         $item = $stmt->fetch();
-        if (!$item) continue;
+        if (!$item) {
+            echo json_encode(['error' => 'Some items are no longer available. Please review your cart.']); exit();
+        }
         $line = $qty * $item['price'];
         $subtotal += $line;
         $items_to_insert[] = [
@@ -44,7 +65,7 @@ try {
 
     $tax   = round($subtotal * 0.05, 2);
     $total = $subtotal + $tax;
-    $order_code = 'ORD' . strtoupper(substr(md5(uniqid()), 0, 6));
+    $order_code = 'ORD' . strtoupper(bin2hex(random_bytes(4)));
 
     $db->beginTransaction();
 
@@ -77,7 +98,8 @@ try {
     ]);
 
 } catch (Exception $e) {
-    if ($db->inTransaction()) $db->rollBack();
-    echo json_encode(['error' => $e->getMessage()]);
+    if (isset($db) && $db->inTransaction()) $db->rollBack();
+    error_log('place_order.php: ' . $e->getMessage());
+    echo json_encode(['error' => 'Could not place your order. Please try again.']);
 }
 ?>

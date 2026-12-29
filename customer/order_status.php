@@ -21,6 +21,10 @@ try {
 
 if (!$order) { echo "<p style='padding:40px;text-align:center;'>Order not found. <a href='welcome.php'>Start new order</a></p>"; exit(); }
 
+// Remember which order this session is viewing (used to authorize self-cancel)
+$_SESSION['order_code']  = $order['order_code'];
+$_SESSION['order_id_db'] = (int)$order['id'];
+
 $status = $order['status'];
 $status_map = [
   'Pending'   => ['icon'=>'⏳','label'=>'Order Pending',  'class'=>'status-pending',  'msg'=>'Waiting for kitchen to accept...','step'=>1],
@@ -43,37 +47,41 @@ if ($order['items_concat']) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0A1230">
   <title>Order Status — Smart Restaurant</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-<div class="navbar">
-  <div class="navbar-brand">
-    <div class="logo-icon">🍽</div>
-    <h2>Smart Restaurant</h2>
-  </div>
+<header class="navbar">
+  <a href="welcome.php" class="navbar-brand">
+    <div class="logo-icon" aria-hidden="true">✦</div>
+    <div>
+      <h2>Smart Restaurant</h2>
+      <span class="brand-sub">Order Status</span>
+    </div>
+  </a>
   <div class="navbar-right">
-    <span class="table-badge">Table <?php echo $order['table_no']; ?></span>
-    <span id="sync-dot" style="font-size:10px;color:#16a34a;font-weight:600;">● LIVE</span>
+    <span class="table-badge">Table <?php echo htmlspecialchars($order['table_no']); ?></span>
+    <span id="sync-dot" class="sync-live">Live</span>
   </div>
-</div>
+</header>
 
-<div class="main-container">
+<main class="main-container">
 
   <!-- Status Card -->
-  <div class="card status-card" id="status-card">
-    <div class="order-id-tag">Order <?php echo $order['order_code']; ?></div>
-    <div class="status-icon" id="status-icon"><?php echo $s['icon']; ?></div>
-    <h2 class="status-title" id="status-title"><?php echo $s['label']; ?></h2>
-    <p style="font-size:13px;color:#8c6b50;margin:6px 0 16px;" id="status-msg"><?php echo $s['msg']; ?></p>
+  <section class="card status-card" id="status-card">
+    <div class="order-id-tag">Order <?php echo htmlspecialchars($order['order_code']); ?></div>
+    <div class="status-icon" id="status-icon" aria-hidden="true"><?php echo $s['icon']; ?></div>
+    <h1 class="status-title" id="status-title"><?php echo $s['label']; ?></h1>
+    <p class="status-msg" id="status-msg"><?php echo $s['msg']; ?></p>
     <span class="status-badge <?php echo $s['class']; ?>" id="status-badge">
       <span class="dot"></span>
-      <span id="status-text"><?php echo $status; ?></span>
+      <span id="status-text"><?php echo htmlspecialchars($status); ?></span>
     </span>
 
     <!-- Progress Steps -->
-    <div class="order-steps" style="margin-top:24px;" id="steps-bar">
+    <div class="order-steps" id="steps-bar">
       <?php
       $steps = [1=>'Pending',2=>'Accepted',3=>'Preparing',4=>'Ready',5=>'Done'];
       $cur = $s['step'];
@@ -87,30 +95,31 @@ if ($order['items_concat']) {
       <?php endforeach; ?>
     </div>
 
-    <p style="font-size:11px;color:#a0714f;margin-top:14px;">🔄 Auto-updating every 5 seconds</p>
-  </div>
+    <p class="status-note">Auto-updating every 5 seconds</p>
+  </section>
 
   <!-- Customer & Payment Info -->
-  <div class="card" style="padding:14px 18px;">
-    <div style="display:flex;gap:10px;align-items:center;">
-      <span style="font-size:20px;">👤</span>
-      <div style="flex:1;">
-        <p style="font-weight:600;color:#2c1a0e;font-size:14px;"><?php echo htmlspecialchars($order['cust_name']); ?></p>
-        <p style="font-size:12px;color:#8c6b50;">📞 <?php echo $order['cust_phone']; ?></p>
+  <section class="card">
+    <div class="status-meta">
+      <span class="meta-icon" aria-hidden="true">👤</span>
+      <div class="meta-body">
+        <p class="meta-name"><?php echo htmlspecialchars($order['cust_name']); ?></p>
+        <p class="meta-phone">📞 <?php echo htmlspecialchars($order['cust_phone']); ?></p>
       </div>
       <?php if($order['payment_status']==='Paid'): ?>
-      <span id="pay-status-badge" style="background:#dcfce7;color:#16a34a;font-size:11px;font-weight:700;padding:4px 10px;border-radius:10px;">✅ PAID</span>
+      <span id="pay-status-badge" class="pay-chip paid">✅ PAID</span>
       <?php else: ?>
-      <span id="pay-status-badge" style="background:#fef3d8;color:#c8922a;font-size:11px;font-weight:700;padding:4px 10px;border-radius:10px;">
-        <?php echo $order['payment_method']; ?> · <span id="pay-status-text">Pending</span>
+      <span id="pay-status-badge" class="pay-chip">
+        <?php echo htmlspecialchars($order['payment_method']); ?> · <span id="pay-status-text">Pending</span>
       </span>
       <?php endif; ?>
     </div>
-  </div>
+  </section>
 
   <!-- Order Items -->
-  <div class="card">
-    <h3 style="font-family:'Playfair Display',serif;font-size:16px;color:#2c1a0e;margin-bottom:12px;">Your Order</h3>
+  <section class="card">
+    <p class="eyebrow">Your Order</p>
+    <h2 class="cart-card-title">Items &amp; Total</h2>
     <?php foreach($items as $it): ?>
     <div class="bill-row">
       <span class="name"><?php echo htmlspecialchars($it); ?></span>
@@ -120,53 +129,77 @@ if ($order['items_concat']) {
       <span>Total</span>
       <span>₹<?php echo number_format($order['total'],0); ?></span>
     </div>
-  </div>
+  </section>
 
   <!-- Actions -->
   <?php if($status==='Pending'): ?>
-  <a href="index.php" style="text-decoration:none;"><button class="btn-outline">+ Add More Items</button></a>
-  <!-- Cancel button — only visible while Pending -->
-  <div id="cancel-section">
-    <button onclick="openCancelModal()"
-      style="background:transparent;border:2px solid #dc2626;color:#dc2626;margin-top:10px;transition:all 0.3s ease;"
-      onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='transparent'">
-      ❌ Cancel Order
-    </button>
+  <div class="btn-row">
+    <a href="index.php" class="btn btn-outline">← Back to Menu</a>
+    <!-- Cancel button — only visible while Pending -->
+    <div id="cancel-section">
+      <button class="btn btn-danger" onclick="openCancelModal()">Cancel Order</button>
+    </div>
   </div>
   <?php endif; ?>
 
   <?php if($status==='Completed'): ?>
-  <a href="bill.php?code=<?php echo urlencode($order_code); ?>" style="text-decoration:none;">
-    <button class="btn-gold">View Final Bill 🧾</button>
-  </a>
-  <a href="feedback.php?code=<?php echo urlencode($order_code); ?>&order_id=<?php echo $order['id']; ?>" style="text-decoration:none;">
-    <button class="btn-green" style="margin-top:10px;">⭐ Leave Feedback</button>
-  </a>
+  <div class="btn-row">
+    <a href="bill.php?code=<?php echo urlencode($order_code); ?>" class="btn btn-gold">View Final Bill</a>
+    <a href="feedback.php?code=<?php echo urlencode($order_code); ?>&order_id=<?php echo (int)$order['id']; ?>" class="btn btn-outline">Leave Feedback</a>
+  </div>
   <?php endif; ?>
 
-  <a href="reset.php" style="text-decoration:none;">
-    <button style="background:transparent;border:2px solid #e8d5be;color:#a0714f;margin-top:10px;">🔄 New Order</button>
-  </a>
+  <div class="btn-row">
+    <a href="reset.php" class="btn btn-ghost">New Order</a>
+  </div>
 
+</main>
+
+<!-- Cancel Confirmation Modal -->
+<div class="modal-overlay" id="cancel-modal" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+  <div class="modal-card">
+
+    <!-- Icon -->
+    <div class="modal-icon" aria-hidden="true">🗑️</div>
+
+    <h3 id="cancel-title">Cancel Your Order?</h3>
+    <p>
+      This will cancel your order <strong><?php echo htmlspecialchars($order['order_code']); ?></strong>.<br>
+      You can only cancel while the order is still <strong>Pending</strong>.
+    </p>
+
+    <!-- Order summary reminder -->
+    <div class="modal-summary">
+      <p class="ms-label">Your Order</p>
+      <?php foreach($items as $it): ?>
+      <p>• <?php echo htmlspecialchars($it); ?></p>
+      <?php endforeach; ?>
+      <p class="ms-total">Total: ₹<?php echo number_format($order['total'],0); ?></p>
+    </div>
+
+    <!-- Buttons -->
+    <button id="cancel-confirm-btn" class="btn btn-danger" onclick="confirmCancel()">Yes, Cancel My Order</button>
+    <button class="btn btn-ghost" onclick="closeCancelModal()">No, Keep My Order</button>
+  </div>
 </div>
 
 <script>
-const orderCode  = '<?php echo $order_code; ?>';
-const orderId    = <?php echo $order['id']; ?>;
+const orderCode  = <?php echo json_encode($order_code, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP); ?>;
+const orderId    = <?php echo (int)$order['id']; ?>;
 const statusMap  = {
-  'Pending':   {icon:'⏳', label:'Order Pending',   cls:'status-pending',   msg:'Waiting for kitchen to accept...'},
-  'Accepted':  {icon:'✅', label:'Order Accepted',  cls:'status-accepted',  msg:'Great! Your order has been accepted.'},
-  'Preparing': {icon:'👨‍🍳',label:'Being Prepared', cls:'status-preparing', msg:'Our chefs are cooking your food!'},
-  'Ready':     {icon:'🔔', label:'Ready to Serve',  cls:'status-ready',     msg:'Food is ready! Bringing to your table now.'},
-  'Completed': {icon:'🎉', label:'Completed',        cls:'status-completed', msg:'Enjoy your meal! Thank you.'},
-  'Cancelled': {icon:'❌', label:'Order Cancelled',  cls:'status-cancelled', msg:'Your order has been cancelled.'},
+  'Pending':   {icon:'⏳', label:'Order Pending',   cls:'status-pending',   msg:'Waiting for kitchen to accept...', step:1},
+  'Accepted':  {icon:'✅', label:'Order Accepted',  cls:'status-accepted',  msg:'Great! Your order has been accepted.', step:2},
+  'Preparing': {icon:'👨‍🍳',label:'Being Prepared', cls:'status-preparing', msg:'Our chefs are cooking your food!', step:3},
+  'Ready':     {icon:'🔔', label:'Ready to Serve',  cls:'status-ready',     msg:'Food is ready! Bringing to your table now.', step:4},
+  'Completed': {icon:'🎉', label:'Completed',        cls:'status-completed', msg:'Enjoy your meal! Thank you.', step:5},
+  'Cancelled': {icon:'❌', label:'Order Cancelled',  cls:'status-cancelled', msg:'Your order has been cancelled.', step:0},
 };
-let lastStatus    = '<?php echo $status; ?>';
-let lastPayStatus = '<?php echo $order['payment_status']; ?>';
+let lastStatus    = <?php echo json_encode($status, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP); ?>;
+let lastPayStatus = <?php echo json_encode($order['payment_status'], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP); ?>;
 
 // ── Real-time status polling ──────────────────────────────────
 function pollStatus() {
-  fetch('../api/order_status.php?order_code=' + orderCode + '&t=' + Date.now())
+  fetch('../api/order_status.php?order_code=' + encodeURIComponent(orderCode) + '&t=' + Date.now())
     .then(r => r.json())
     .then(data => {
       if (!data.success) return;
@@ -193,18 +226,16 @@ function pollStatus() {
         if (data.payment_status === 'Paid') {
           const payBadge = document.getElementById('pay-status-badge');
           if (payBadge) {
-            payBadge.style.transition = 'all 0.4s ease';
-            payBadge.style.background = '#dcfce7';
-            payBadge.style.color      = '#16a34a';
-            payBadge.innerHTML        = '✅ PAID';
+            payBadge.classList.add('paid');
+            payBadge.textContent = 'Paid';
           }
           showPayToast();
         }
       }
 
-      document.getElementById('sync-dot').style.color = '#16a34a';
+      document.getElementById('sync-dot').classList.remove('offline');
     })
-    .catch(() => { document.getElementById('sync-dot').style.color = '#dc2626'; });
+    .catch(() => { document.getElementById('sync-dot').classList.add('offline'); });
 }
 
 function updateStatusUI(newStatus) {
@@ -216,6 +247,20 @@ function updateStatusUI(newStatus) {
   const badge = document.getElementById('status-badge');
   badge.className = 'status-badge ' + s.cls;
   badge.innerHTML = '<span class="dot"></span><span>' + newStatus + '</span>';
+  updateSteps(s.step);
+}
+
+function updateSteps(step) {
+  const stepsBar = document.getElementById('steps-bar');
+  if (!stepsBar) return;
+  stepsBar.querySelectorAll('.step').forEach((el, i) => {
+    const n = i + 1;
+    el.classList.remove('done', 'active');
+    if (n < step) el.classList.add('done');
+    else if (n === step) el.classList.add('active');
+    const dot = el.querySelector('.step-dot');
+    if (dot) dot.textContent = n < step ? '✓' : n;
+  });
 }
 
 // ── Cancel Order ──────────────────────────────────────────────
@@ -235,14 +280,14 @@ document.getElementById('cancel-modal').addEventListener('click', function(e) {
 
 function confirmCancel() {
   const btn = document.getElementById('cancel-confirm-btn');
-  btn.textContent = '⏳ Cancelling...';
+  btn.textContent = 'Cancelling...';
   btn.disabled    = true;
 
   fetch('../api/update_status.php', {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
     body:    JSON.stringify({
-      action:   'update_status',
+      action:   'cancel_order',
       order_id: orderId,
       status:   'Cancelled'
     })
@@ -267,9 +312,13 @@ function confirmCancel() {
       setTimeout(() => window.location.reload(), 3000);
 
     } else {
-      // Could not cancel — kitchen already accepted
       closeCancelModal();
-      showTooLateBanner();
+      if (data.error && data.error.indexOf('no longer') !== -1) {
+        // Could not cancel — kitchen already accepted
+        showTooLateBanner();
+      } else {
+        showToast('❌ ' + (data.error || 'Could not cancel order.'));
+      }
       btn.textContent = 'Yes, Cancel My Order';
       btn.disabled    = false;
     }
@@ -283,39 +332,29 @@ function confirmCancel() {
 }
 
 // ── Toasts & banners ──────────────────────────────────────────
-function showCancelToast() {
+function showBanner(html, variant, duration, id) {
+  if (id && document.getElementById(id)) return;
   const div = document.createElement('div');
-  div.style.cssText = `
-    position:fixed; top:80px; left:50%; transform:translateX(-50%);
-    background:linear-gradient(135deg,#dc2626,#ef4444);
-    color:white; padding:16px 28px; border-radius:16px;
-    font-size:15px; font-weight:600; text-align:center;
-    box-shadow:0 8px 32px rgba(220,38,38,0.4);
-    z-index:999; animation:fadeUp 0.4s ease; white-space:nowrap;
-  `;
-  div.innerHTML = '❌ Order Cancelled<br><span style="font-size:12px;opacity:0.85;font-weight:400;">Your order has been cancelled successfully.</span>';
+  div.className = 'toast-banner' + (variant ? ' ' + variant : '');
+  if (id) div.id = id;
+  div.setAttribute('role', 'status');
+  div.innerHTML = html;
   document.body.appendChild(div);
-  setTimeout(() => div.remove(), 3500);
+  setTimeout(() => div.remove(), duration);
+}
+
+function showCancelToast() {
+  showBanner('Order Cancelled<small>Your order has been cancelled successfully.</small>', 'danger', 3500);
 }
 
 function showTooLateBanner() {
-  const div = document.createElement('div');
-  div.style.cssText = `
-    position:fixed; top:80px; left:50%; transform:translateX(-50%);
-    background:linear-gradient(135deg,#b45309,#f59e0b);
-    color:white; padding:16px 28px; border-radius:16px;
-    font-size:14px; font-weight:600; text-align:center;
-    box-shadow:0 8px 32px rgba(180,83,9,0.4);
-    z-index:999; animation:fadeUp 0.4s ease; max-width:320px;
-  `;
-  div.innerHTML = '⚠️ Too Late to Cancel<br><span style="font-size:12px;opacity:0.9;font-weight:400;">The kitchen has already accepted your order.</span>';
-  document.body.appendChild(div);
-  setTimeout(() => div.remove(), 4000);
+  showBanner('Too Late to Cancel<small>The kitchen has already accepted your order.</small>', 'warn', 4000);
 }
 
 function showToast(msg) {
   const t = document.createElement('div');
-  t.style.cssText = `position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#2c1a0e;color:white;padding:11px 22px;border-radius:28px;font-size:13px;font-weight:500;z-index:999;`;
+  t.className = 'toast-banner';
+  t.setAttribute('role', 'status');
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2500);
@@ -323,62 +362,11 @@ function showToast(msg) {
 
 function showPayToast() {
   if (document.getElementById('pay-toast')) return;
-  const div = document.createElement('div');
-  div.id = 'pay-toast';
-  div.style.cssText = `
-    position:fixed; top:80px; left:50%; transform:translateX(-50%);
-    background:linear-gradient(135deg,#16a34a,#22c55e);
-    color:white; padding:16px 28px; border-radius:16px;
-    font-size:15px; font-weight:600; text-align:center;
-    box-shadow:0 8px 32px rgba(22,163,74,0.45);
-    z-index:999; animation:fadeUp 0.4s ease; white-space:nowrap;
-  `;
-  div.innerHTML = '✅ Payment Confirmed!<br><span style="font-size:12px;opacity:0.85;font-weight:400;">Your payment has been received. Thank you!</span>';
-  document.body.appendChild(div);
-  setTimeout(() => { if(div) div.remove(); }, 5000);
+  showBanner('Payment Confirmed!<small>Your payment has been received. Thank you!</small>', 'success', 5000, 'pay-toast');
 }
 
 setInterval(pollStatus, 5000);
 </script>
-
-<!-- Cancel Confirmation Modal -->
-<div class="modal-overlay" id="cancel-modal" style="z-index:300;">
-  <div style="background:#fffaf4;border-radius:20px;padding:28px;width:100%;max-width:360px;box-shadow:0 24px 80px rgba(44,26,14,0.25);animation:fadeUp 0.25s ease;text-align:center;">
-
-    <!-- Icon -->
-    <div style="font-size:48px;margin-bottom:12px;">🗑️</div>
-
-    <h3 style="font-family:'Playfair Display',serif;font-size:20px;color:#2c1a0e;margin-bottom:8px;">
-      Cancel Your Order?
-    </h3>
-    <p style="font-size:13px;color:#8c6b50;margin-bottom:20px;line-height:1.5;">
-      This will cancel your order <strong style="color:#c8922a;"><?php echo $order['order_code']; ?></strong>.<br>
-      You can only cancel while the order is still <strong>Pending</strong>.
-    </p>
-
-    <!-- Order summary reminder -->
-    <div style="background:#fef3d8;border-radius:10px;padding:12px 16px;margin-bottom:20px;text-align:left;">
-      <p style="font-size:11px;font-weight:600;color:#8c6b50;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">Your Order</p>
-      <?php foreach($items as $it): ?>
-      <p style="font-size:13px;color:#2c1a0e;">• <?php echo htmlspecialchars($it); ?></p>
-      <?php endforeach; ?>
-      <p style="font-size:14px;font-weight:700;color:#c8922a;margin-top:8px;text-align:right;">
-        Total: ₹<?php echo number_format($order['total'],0); ?>
-      </p>
-    </div>
-
-    <!-- Buttons -->
-    <button id="cancel-confirm-btn" onclick="confirmCancel()"
-      style="width:100%;padding:13px;background:linear-gradient(135deg,#dc2626,#ef4444);color:white;border:none;border-radius:30px;font-size:15px;font-weight:600;cursor:pointer;margin-bottom:10px;transition:all 0.3s ease;">
-      Yes, Cancel My Order
-    </button>
-
-    <button onclick="closeCancelModal()"
-      style="width:100%;padding:12px;background:transparent;border:2px solid #e8d5be;color:#8c6b50;border-radius:30px;font-size:14px;font-weight:600;cursor:pointer;transition:all 0.3s ease;">
-      No, Keep My Order
-    </button>
-  </div>
-</div>
 
 </body>
 </html>
