@@ -2,6 +2,10 @@
 
 A full-stack restaurant ordering system built with PHP, MySQL and JavaScript.
 
+## Live Demo
+- Customer site: https://smart-restaurant.site.je/
+- Admin panel: https://smart-restaurant.site.je/admin/login.php
+
 ## Features
 - 📋 Digital menu with category tabs and search
 - 🛒 Real-time cart (no page reload)
